@@ -1,0 +1,307 @@
+diff --git a/target/linux/bmips/bcm6318/base-files/etc/board.d/02_network b/target/linux/bmips/bcm6318/base-files/etc/board.d/02_network
+index ae7e5fb..2d909c1 100644
+--- a/target/linux/bmips/bcm6318/base-files/etc/board.d/02_network
++++ b/target/linux/bmips/bcm6318/base-files/etc/board.d/02_network
+@@ -6,6 +6,7 @@ board_config_update
+ 
+ case "$(board_name)" in
+ comtrend,ar-5315u |\
++huawei,hg532d |\
+ tp-link,td-w8968-v3)
+ 	ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
+ 	;;
+diff --git a/target/linux/bmips/bcm6318/base-files/etc/uci-defaults/20_hg532d_lan b/target/linux/bmips/bcm6318/base-files/etc/uci-defaults/20_hg532d_lan
+new file mode 100755
+index 0000000..61080b5
+--- /dev/null
++++ b/target/linux/bmips/bcm6318/base-files/etc/uci-defaults/20_hg532d_lan
+@@ -0,0 +1,14 @@
++#!/bin/sh
++
++. /lib/functions.sh
++
++[ "$(board_name)" = "huawei,hg532d" ] || exit 0
++
++uci -q batch <<EOF
++delete network.lan.ipaddr
++delete network.lan.netmask
++add_list network.lan.ipaddr='192.168.1.254/24'
++EOF
++uci commit network
++
++exit 0
+diff --git a/target/linux/bmips/bcm6318/config-6.18 b/target/linux/bmips/bcm6318/config-6.18
+index 87a2e40..7ed98ba 100644
+--- a/target/linux/bmips/bcm6318/config-6.18
++++ b/target/linux/bmips/bcm6318/config-6.18
+@@ -246,8 +246,7 @@ CONFIG_RPS=y
+ CONFIG_SERIAL_BCM63XX=y
+ CONFIG_SERIAL_BCM63XX_CONSOLE=y
+ CONFIG_SGL_ALLOC=y
+-CONFIG_SMP=y
+-CONFIG_SMP_UP=y
++# CONFIG_SMP is not set
+ CONFIG_SOCK_RX_QUEUE_MAPPING=y
+ CONFIG_SPI=y
+ # CONFIG_SPI_BCM63XX is not set
+@@ -288,3 +287,4 @@ CONFIG_ZLIB_INFLATE=y
+ CONFIG_ZSTD_COMMON=y
+ CONFIG_ZSTD_COMPRESS=y
+ CONFIG_ZSTD_DECOMPRESS=y
++CONFIG_MTD_SPI_NOR_USE_4K_SECTORS=y
+diff --git a/target/linux/bmips/dts/bcm6318-huawei-hg532d.dts b/target/linux/bmips/dts/bcm6318-huawei-hg532d.dts
+new file mode 100644
+index 0000000..4982812
+--- /dev/null
++++ b/target/linux/bmips/dts/bcm6318-huawei-hg532d.dts
+@@ -0,0 +1,227 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#include "bcm6318.dtsi"
++
++/ {
++	model = "Huawei HG532d";
++	compatible = "huawei,hg532d", "brcm,bcm6318";
++
++	aliases {
++		led-boot = &led_power_green;
++		led-failsafe = &led_power_green;
++		led-running = &led_power_green;
++		led-upgrade = &led_power_green;
++	};
++
++	keys {
++		compatible = "gpio-keys-polled";
++		poll-interval = <100>;
++
++		wlan {
++			label = "wlan";
++			gpios = <&gpio 21 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_WLAN>;
++			debounce-interval = <60>;
++		};
++
++		wps {
++			label = "wps";
++			gpios = <&gpio 33 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_WPS_BUTTON>;
++			debounce-interval = <60>;
++		};
++
++		reset {
++			label = "reset";
++			gpios = <&gpio 34 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++			debounce-interval = <60>;
++		};
++	};
++
++	bcm43217-sprom {
++		compatible = "brcm,bcma-sprom";
++
++		pci-bus = <1>;
++		pci-dev = <0>;
++
++		nvmem-cells = <&macaddr_equip 6>;
++		nvmem-cell-names = "mac-address";
++
++		brcm,sprom = "brcm/bcm43217-sprom.bin";
++	};
++};
++
++&ethernet {
++	status = "okay";
++
++	nvmem-cells = <&macaddr_equip 0>;
++	nvmem-cell-names = "mac-address";
++};
++
++&hsspi {
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		spi-max-frequency = <62500000>;
++		spi-tx-bus-width = <2>;
++		spi-rx-bus-width = <2>;
++		reg = <0>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				reg = <0x000000 0x010000>;
++				label = "cfe";
++				read-only;
++			};
++
++			partition@10000 {
++				reg = <0x010000 0x001000>;
++				label = "tag";
++				read-only;
++			};
++
++			partition@11000 {
++				reg = <0x011000 0x217000>;
++				label = "kernel";
++				read-only;
++			};
++
++			partition@228000 {
++				reg = <0x228000 0x1cd000>;
++				label = "rootfs";
++			};
++
++			partition@3f5000 {
++				reg = <0x3f5000 0x009000>;
++				label = "config";
++				read-only;
++			};
++
++			partition@3fe000 {
++				reg = <0x3fe000 0x001000>;
++				label = "equip";
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					macaddr_equip: macaddr@68 {
++						compatible = "mac-base";
++						reg = <0x68 0x6>;
++						#nvmem-cell-cells = <1>;
++					};
++				};
++			};
++
++			partition@3ff000 {
++				reg = <0x3ff000 0x001000>;
++				label = "upgflag";
++				read-only;
++			};
++		};
++	};
++};
++
++&leds {
++	status = "okay";
++
++	pinctrl-names = "default";
++	pinctrl-0 = <&pinctrl_leds>;
++
++	led@0 {
++		reg = <0>;
++		active-low;
++		label = "green:wps";
++	};
++
++	led_power_green: led@1 {
++		reg = <1>;
++		active-low;
++		function = LED_FUNCTION_POWER;
++		color = <LED_COLOR_ID_GREEN>;
++	};
++
++	led@2 {
++		reg = <2>;
++		active-low;
++		label = "green:wlan";
++	};
++
++	led@8 {
++		reg = <8>;
++		active-low;
++		label = "green:internet";
++	};
++
++	led@9 {
++		reg = <9>;
++		active-low;
++		label = "red:internet";
++	};
++
++	led@10 {
++		reg = <10>;
++		active-low;
++		label = "green:dsl";
++	};
++};
++
++&pcie {
++	status = "okay";
++};
++
++&pinctrl {
++	pinctrl_leds: leds {
++		function = "led";
++		pins = "gpio0", "gpio1", "gpio2",
++		       "gpio8", "gpio9", "gpio10";
++	};
++};
++
++&switch0 {
++	ports {
++		port@0 {
++			reg = <0>;
++			label = "lan4";
++
++			phy-handle = <&phy1>;
++			phy-mode = "mii";
++		};
++
++		port@1 {
++			reg = <1>;
++			label = "lan3";
++
++			phy-handle = <&phy2>;
++			phy-mode = "mii";
++		};
++
++		port@2 {
++			reg = <2>;
++			label = "lan2";
++
++			phy-handle = <&phy3>;
++			phy-mode = "mii";
++		};
++
++		port@3 {
++			reg = <3>;
++			label = "lan1";
++
++			phy-handle = <&phy4>;
++			phy-mode = "mii";
++		};
++	};
++};
++
++&uart0 {
++	status = "okay";
++};
+diff --git a/target/linux/bmips/image/bcm6318.mk b/target/linux/bmips/image/bcm6318.mk
+index 286a30c..8237ec9 100644
+--- a/target/linux/bmips/image/bcm6318.mk
++++ b/target/linux/bmips/image/bcm6318.mk
+@@ -13,6 +13,18 @@ define Device/comtrend_ar-5315u
+ endef
+ TARGET_DEVICES += comtrend_ar-5315u
+ 
++define Device/huawei_hg532d
++  $(Device/bcm63xx-cfe)
++  DEVICE_VENDOR := Huawei
++  DEVICE_MODEL := HG532d
++  CHIP_ID := 6318
++  CFE_BOARD_ID := 96318_hg532d
++  FLASH_MB := 4
++  DEVICE_PACKAGES += kmod-b43 broadcom-43217-sprom \
++    kmod-leds-bcm6328
++endef
++TARGET_DEVICES += huawei_hg532d
++
+ define Device/tp-link_td-w8968-v3
+   $(Device/bcm63xx-cfe)
+   DEVICE_VENDOR := TP-Link

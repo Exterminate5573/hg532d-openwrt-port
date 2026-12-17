@@ -1,0 +1,52 @@
+diff --git a/include/default-packages.mk b/include/default-packages.mk
+index c964e92..06cb672 100644
+--- a/include/default-packages.mk
++++ b/include/default-packages.mk
+@@ -1,5 +1,9 @@
+ ifneq ($(CONFIG_USE_APK),)
+-  DEFAULT_PACKAGES += apk-mbedtls
++  ifeq ($(filter small_flash,$(FEATURES)),)
++    DEFAULT_PACKAGES += apk-mbedtls
++  endif
+ else
+-  DEFAULT_PACKAGES += opkg
++  ifeq ($(filter small_flash,$(FEATURES)),)
++    DEFAULT_PACKAGES += opkg
++  endif
+ endif
+diff --git a/include/rootfs.mk b/include/rootfs.mk
+index f5c32d8..d91a9a9 100644
+--- a/include/rootfs.mk
++++ b/include/rootfs.mk
+@@ -130,6 +130,9 @@ define prepare_rootfs
+ 		$(1)/usr/lib/opkg/info/*.postinst* \
+ 		$(1)/usr/lib/opkg/lists/* \
+ 		$(1)/var/lock/*.lock
++	@if [ -z "$(CONFIG_PACKAGE_apk-mbedtls)$(CONFIG_PACKAGE_apk-openssl)" ]; then \
++		rm -rf $(1)/lib/apk; \
++	fi
+ 	$(call clean_ipkg,$(1))
+ 	$(call mklibs,$(1))
+ 	$(if $(SOURCE_DATE_EPOCH),find $(1)/ -mindepth 1 -execdir touch -hcd "@$(SOURCE_DATE_EPOCH)" "{}" +)
+diff --git a/target/linux/bmips/Makefile b/target/linux/bmips/Makefile
+index 91a02fb..c384494 100644
+--- a/target/linux/bmips/Makefile
++++ b/target/linux/bmips/Makefile
+@@ -7,7 +7,8 @@ CPU_TYPE:=mips32
+ BOARD:=bmips
+ BOARDNAME:=Broadcom BMIPS
+ SUBTARGETS:=bcm6318 bcm6328 bcm6358 bcm6362 bcm6368 bcm63268
+-FEATURES:=gpio squashfs usb
++FEATURES:=gpio squashfs usb small_flash
++DEVICE_TYPE:=basic
+ 
+ KERNEL_PATCHVER:=6.18
+ 
+@@ -18,6 +19,6 @@ endef
+ 
+ include $(INCLUDE_DIR)/target.mk
+ 
+-DEFAULT_PACKAGES += ethtool kmod-gpio-button-hotplug
++DEFAULT_PACKAGES := $(filter-out ca-bundle libustream-mbedtls uclient-fetch ethtool kmod-gpio-button-hotplug,$(DEFAULT_PACKAGES))
+ 
+ $(eval $(call BuildTarget))
